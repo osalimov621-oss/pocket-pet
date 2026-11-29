@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketPet</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #eef3ff; text-align: center; margin: 0; padding: 20px; }
+  .card { max-width: 340px; margin: 0 auto; background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  #pet { font-size: 100px; display: inline-block; }
+  #moodText { font-size: 18px; margin: 4px 0 14px; }
+  #welcome { font-size: 14px; color: #555; min-height: 18px; }
+  .row { display: flex; align-items: center; margin: 8px 0; text-align: left; }
+  .row span { width: 70px; font-size: 14px; }
+  .bar { flex: 1; height: 16px; background: #ddd; border-radius: 8px; overflow: hidden; }
+  .fill { height: 100%; width: 100%; transition: width .4s; }
+  #food { background: #f5a623; } #fun { background: #e24a8d; } #energy { background: #3b82f6; }
+  button { font-size: 16px; padding: 8px 12px; margin: 12px 4px 0; border: 0; border-radius: 8px; background: #4472c4; color: #fff; cursor: pointer; }
+  button:active { transform: scale(.93); }
+
+  /* animations, one per mood */
+  .happy { animation: bounce .8s infinite; }
+  .ok { animation: sway 2s infinite; }
+  .sleepy { animation: breathe 3s infinite; }
+  .sad { animation: shake .5s infinite; }
+  .pop { animation: pop .4s; }
+  @keyframes bounce { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+  @keyframes sway { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+  @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.25); } 100% { transform: scale(1); } }
+  #coins { font-size: 18px; font-weight: bold; margin-bottom: 6px; }
+  #game { display: none; margin-top: 14px; }
+  #hud { display: flex; justify-content: space-between; font-size: 16px; margin-bottom: 6px; }
+  #arena { position: relative; height: 260px; overflow: hidden; border-radius: 12px; background: #cfe8ff; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #basket { position: absolute; bottom: 6px; left: 0; font-size: 44px; line-height: 1; transform: translateX(-50%); }
+  .item { position: absolute; top: 0; left: 0; font-size: 30px; line-height: 1; }
+  #petWrap { position: relative; display: inline-block; }
+  #hat { position: absolute; top: -26px; left: 50%; transform: translateX(-50%); font-size: 46px; line-height: 1; }
+  #shop { display: none; margin-top: 14px; text-align: left; }
+  #shop h3 { margin: 10px 0 4px; font-size: 15px; }
+  .shopRow { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; font-size: 15px; }
+  .shopRow button { margin: 0 0 0 6px; padding: 5px 10px; font-size: 14px; }
+  button:disabled { background: #aaa; cursor: not-allowed; }
+  #shopMsg { font-size: 13px; color: #b00020; min-height: 16px; }
+  #level { font-size: 15px; margin: 2px 0; }
+  #xpRow { display: flex; margin: 0 0 8px; }
+  #xpBar { background: #7c3aed; width: 0; }
+  #awards { display: none; margin-top: 14px; text-align: left; }
+  .award { padding: 4px 0; font-size: 15px; }
+  .award.locked { color: #999; filter: grayscale(1); }
+  .award small { display: block; color: #666; font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>PocketPet</h1>
+  <div id="coins">🪙 0</div>
+  <div id="level">Level 1</div>
+  <div id="xpRow" class="row"><div class="bar"><div class="fill" id="xpBar"></div></div></div>
+  <div id="petWrap"><div id="hat"></div><div id="pet">😺</div></div>
+  <div id="moodText"></div>
+  <div id="welcome"></div>
+
+  <div class="row"><span>🍖 Food</span><div class="bar"><div class="fill" id="food"></div></div></div>
+  <div class="row"><span>🎾 Fun</span><div class="bar"><div class="fill" id="fun"></div></div></div>
+  <div class="row"><span>⚡ Energy</span><div class="bar"><div class="fill" id="energy"></div></div></div>
+
+  <button onclick="act('feed')">Feed</button>
+  <button onclick="act('play')">Play</button>
+  <button onclick="act('sleep')">Sleep</button>
+  <button id="catchBtn" onclick="startGame()">🧺 Catch game</button>
+  <button onclick="toggleShop()">🛒 Shop</button>
+  <button onclick="toggleAwards()">🏆 Awards</button>
+
+  <div id="awards"><h3>Awards</h3><div id="awardList"></div></div>
+
+  <div id="shop">
+    <div id="shopMsg"></div>
+    <h3>Shop</h3><div id="shopList"></div>
+    <h3>Inventory</h3><div id="invList"></div>
+  </div>
+
+  <div id="game">
+    <div id="hud"><span>⏱ <b id="timeLeft">30</b>s</span><span>Score: <b id="score">0</b></span></div>
+    <div id="arena"><div id="basket">🧺</div></div>
+    <div style="font-size:13px;color:#555;margin-top:6px">Move the basket: catch 🍎 (+1), avoid 💣 (-2). Score = coins!</div>
+  </div>
+</div>
+
+<script>
+  // ---- Rules from the table (change per 5 seconds, and per button) ----
+  const TICK_SECONDS = 5;
+  const RULES = {
+    tick:  { food: -2, fun: -2, energy: -1 },
+    feed:  { food: 20, fun: 0,  energy: 0 },
+    play:  { food: -5, fun: 20, energy: -10 },
+    sleep: { food: -5, fun: 0,  energy: 30 }
+  };
+  const SAVE_KEY = 'pocketpet-save';
+
+  let pet = { food: 80, fun: 80, energy: 80, coins: 0, xp: 0, level: 1, stats: { fed: 0, played: 0, games: 0, bought: 0, earned: 0 }, awards: {}, inv: {}, hat: null, lastSeen: Date.now() };
+
+  function clamp(n) { return Math.max(0, Math.min(100, n)); }
+
+  function apply(rule, times) {
+    times = times || 1;
+    for (const k of ['food', 'fun', 'energy']) pet[k] = clamp(pet[k] + rule[k] * times);
+  }
+
+  // ---- Message line (clears itself after 8 seconds) ----
+  let msgTimer;
+  function say(text) {
+    const el = document.getElementById('welcome');
+    el.textContent = text;
+    clearTimeout(msgTimer);
+    msgTimer = setTimeout(function () { el.textContent = ''; }, 8000);
+  }
+
+  // ---- Save and load ----
+  function save() {
+    pet.lastSeen = Date.now();
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(pet)); } catch (e) {}
+  }
+
+  function load() {
+    try {
+      const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+      if (data) pet = data;
+      pet.coins = pet.coins || 0;
+      pet.inv = pet.inv || {};
+      pet.hat = pet.hat || null;
+      pet.xp = pet.xp || 0;
+      pet.level = pet.level || 1;
+      pet.awards = pet.awards || {};
+      pet.stats = Object.assign({ fed: 0, played: 0, games: 0, bought: 0, earned: 0 }, pet.stats);
+    } catch (e) {}
+  }
+
+  // ---- Catch up on the time you were away ----
+  function catchUp() {
+    const seconds = (Date.now() - pet.lastSeen) / 1000;
+    const ticks = Math.floor(seconds / TICK_SECONDS);
+    if (ticks > 0) {
+      apply(RULES.tick, ticks);
+      const mins = Math.round(seconds / 60);
+      say(mins >= 1 ? 'Welcome back! You were away about ' + mins + ' min.' : 'Welcome back!');
+    }
+    pet.lastSeen = Date.now();
+  }
+
+  // ---- Mood ----
+  function getMood() {
+    const low = Math.min(pet.food, pet.fun, pet.energy);
+    if (low < 15) return { cls: 'sad', face: '😿', text: 'Sad' };
+    if (pet.energy < 30) return { cls: 'sleepy', face: '😴', text: 'Sleepy' };
+    if (pet.food < 30) return { cls: 'sad', face: '🙀', text: 'Hungry' };
+    if (pet.fun < 30) return { cls: 'ok', face: '😾', text: 'Bored' };
+    if (low >= 60) return { cls: 'happy', face: '😺', text: 'Happy' };
+    return { cls: 'ok', face: '🙂', text: 'Okay' };
+  }
+
+  // ---- Draw everything ----
+  function draw() {
+    for (const k of ['food', 'fun', 'energy']) {
+      document.getElementById(k).style.width = pet[k] + '%';
+    }
+    document.getElementById('coins').textContent = '🪙 ' + pet.coins;
+    const hatItem = SHOP.find(function (i) { return i.id === pet.hat; });
+    document.getElementById('hat').textContent = hatItem ? hatItem.emoji : '';
+    renderShop();
+    renderProgress();
+    const m = getMood();
+    const el = document.getElementById('pet');
+    el.textContent = m.face;
+    el.className = m.cls;
+    document.getElementById('moodText').textContent = m.text;
+  }
+
+  // ---- Buttons ----
+  function act(name) {
+    apply(RULES[name]);
+    if (name === 'feed') pet.stats.fed++;
+    if (name === 'play') pet.stats.played++;
+    progress(XP.action);
+    save();
+    draw();
+    const el = document.getElementById('pet');
+    el.classList.remove('pop');
+    void el.offsetWidth;          // restart the animation
+    el.classList.add('pop');
+  }
+
+  // ---- Experience, levels and awards ----
+  // EDIT THESE RULES. XP you get for each thing, and how much XP each level needs.
+  const XP = { action: 5, useItem: 3, gameFinish: 10, perGamePoint: 2, perLevel: 50 };
+
+  // Level N -> N+1 needs (perLevel * N) XP
+  function need(level) { return Math.max(1, XP.perLevel) * level; }
+
+  const AWARDS = [
+    { id: 'meal',    name: 'First Meal',   emoji: '🍽️', desc: 'Feed your pet once',        test: function (p) { return p.stats.fed >= 1; } },
+    { id: 'gamer',   name: 'Game Player',  emoji: '🎮', desc: 'Finish 3 catch games',      test: function (p) { return p.stats.games >= 3; } },
+    { id: 'shopper', name: 'Shopper',      emoji: '🛍️', desc: 'Buy 3 items',               test: function (p) { return p.stats.bought >= 3; } },
+    { id: 'lvl3',    name: 'Rising Star',  emoji: '⭐', desc: 'Reach level 3',             test: function (p) { return p.level >= 3; } },
+    { id: 'rich',    name: 'Coin Collector', emoji: '🪙', desc: 'Earn 100 coins in the game', test: function (p) { return p.stats.earned >= 100; } }
+  ];
+
+  function progress(xp) {
+    const msgs = [];
+    pet.xp += xp;
+    while (pet.xp >= need(pet.level)) {
+      pet.xp -= need(pet.level);
+      pet.level++;
+      msgs.push('Level up! Now level ' + pet.level + '!');
+    }
+    AWARDS.forEach(function (a) {
+      if (!pet.awards[a.id] && a.test(pet)) {
+        pet.awards[a.id] = true;
+        msgs.push('🏆 Award: ' + a.name + '!');
+      }
+    });
+    if (msgs.length) say(msgs.join(' '));
+    return msgs;
+  }
+
+  function toggleAwards() {
+    const el = document.getElementById('awards');
+    el.style.display = el.style.display === 'block' ? 'none' : 'block';
+  }
+
+  function renderProgress() {
+    const n = need(pet.level);
+    document.getElementById('level').textContent = 'Level ' + pet.level + ' (' + pet.xp + '/' + n + ' XP)';
+    document.getElementById('xpBar').style.width = Math.round(pet.xp / n * 100) + '%';
+    let html = '';
+    AWARDS.forEach(function (a) {
+      const got = pet.awards[a.id];
+      html += '<div class="award' + (got ? '' : ' locked') + '">' + a.emoji + ' ' + a.name + (got ? ' ✔' : '') + '<small>' + a.desc + '</small></div>';
+    });
+    document.getElementById('awardList').innerHTML = html;
+  }
+
+  // ---- Shop and inventory ----
+  // EDIT THE PRICES HERE. type: food / toy / hat. effect = how much the bar goes up.
+  const SHOP = [
+    { id: 'apple',  name: 'Apple',   emoji: '🍎', type: 'food', price: 5,  effect: { food: 15 } },
+    { id: 'burger', name: 'Burger',  emoji: '🍔', type: 'food', price: 15, effect: { food: 35 } },
+    { id: 'ball',   name: 'Ball',    emoji: '⚽', type: 'toy',  price: 10, effect: { fun: 20 } },
+    { id: 'yarn',   name: 'Yarn',    emoji: '🧶', type: 'toy',  price: 20, effect: { fun: 35 } },
+    { id: 'cap',    name: 'Cap',     emoji: '🧢', type: 'hat',  price: 30 },
+    { id: 'crown',  name: 'Crown',   emoji: '👑', type: 'hat',  price: 60 }
+  ];
+
+  function toggleShop() {
+    const el = document.getElementById('shop');
+    el.style.display = el.style.display === 'block' ? 'none' : 'block';
+    document.getElementById('shopMsg').textContent = '';
+  }
+
+  function shopMsg(t) { document.getElementById('shopMsg').textContent = t; }
+
+  function buy(id) {
+    const item = SHOP.find(function (i) { return i.id === id; });
+    if (!item) return;
+    if (item.type === 'hat' && pet.inv[id]) { shopMsg('You already own the ' + item.name + '.'); return; }
+    if (pet.coins < item.price) { shopMsg('Not enough coins for the ' + item.name + '!'); return; }
+    pet.coins -= item.price;
+    pet.inv[id] = (pet.inv[id] || 0) + 1;
+    pet.stats.bought++;
+    progress(0);
+    shopMsg('Bought ' + item.emoji + ' ' + item.name + '!');
+    save(); draw();
+  }
+
+  function useItem(id) {
+    const item = SHOP.find(function (i) { return i.id === id; });
+    if (!item || !pet.inv[id]) return;
+    if (item.type === 'hat') {
+      pet.hat = pet.hat === id ? null : id;     // wear / take off
+    } else {
+      apply(item.effect);
+      progress(XP.useItem);
+      pet.inv[id] -= 1;
+      if (pet.inv[id] <= 0) delete pet.inv[id];
+    }
+    save(); draw();
+  }
+
+  function renderShop() {
+    let shopHtml = '';
+    SHOP.forEach(function (i) {
+      const owned = i.type === 'hat' && pet.inv[i.id];
+      const cant = owned || pet.coins < i.price;
+      shopHtml += '<div class="shopRow"><span>' + i.emoji + ' ' + i.name + ' <small>(' + i.type + ')</small></span>' +
+        '<span>🪙 ' + i.price + '<button onclick="buy(\'' + i.id + '\')"' + (cant ? ' disabled' : '') + '>' + (owned ? 'Owned' : 'Buy') + '</button></span></div>';
+    });
+    document.getElementById('shopList').innerHTML = shopHtml;
+
+    let invHtml = '';
+    SHOP.forEach(function (i) {
+      const n = pet.inv[i.id];
+      if (!n) return;
+      const label = i.type === 'hat' ? (pet.hat === i.id ? 'Take off' : 'Wear') : 'Use';
+      invHtml += '<div class="shopRow"><span>' + i.emoji + ' ' + i.name + (i.type === 'hat' ? '' : ' x' + n) + '</span>' +
+        '<button onclick="useItem(\'' + i.id + '\')">' + label + '</button></div>';
+    });
+    // Saved items whose id is no longer in the shop list: show them instead of hiding them
+    Object.keys(pet.inv).forEach(function (id) {
+      if (!SHOP.some(function (i) { return i.id === id; })) {
+        invHtml += '<div class="shopRow"><span>❓ Unknown item (' + id + ') x' + pet.inv[id] + '</span></div>';
+      }
+    });
+    document.getElementById('invList').innerHTML = invHtml || '<div style="font-size:14px;color:#555">Nothing yet.</div>';
+  }
+
+  // ---- Catch mini game (30 seconds, mouse + touch) ----
+  const GAME_SECONDS = 30;
+  let game = null;
+
+  function startGame() {
+    if (game) return;
+    const arena = document.getElementById('arena');
+    document.getElementById('game').style.display = 'block';
+    document.getElementById('catchBtn').disabled = true;
+    game = { score: 0, items: [], start: performance.now(), last: performance.now(), nextSpawn: 0, x: arena.clientWidth / 2 };
+    document.getElementById('score').textContent = 0;
+    requestAnimationFrame(gameLoop);
+  }
+
+  // Pointer events cover mouse AND touch
+  function moveBasket(e) {
+    if (!game) return;
+    const arena = document.getElementById('arena');
+    const r = arena.getBoundingClientRect();
+    game.x = Math.max(20, Math.min(arena.clientWidth - 20, e.clientX - r.left));
+  }
+  const arenaEl = document.getElementById('arena');
+  arenaEl.addEventListener('pointerdown', moveBasket);
+  arenaEl.addEventListener('pointermove', moveBasket);
+
+  function gameLoop(now) {
+    if (!game) return;
+    const arena = document.getElementById('arena');
+    const W = arena.clientWidth, H = arena.clientHeight;
+    const dt = (now - game.last) / 1000;
+    game.last = now;
+    const elapsed = (now - game.start) / 1000;
+    const left = Math.max(0, Math.ceil(GAME_SECONDS - elapsed));
+    document.getElementById('timeLeft').textContent = left;
+
+    // spawn
+    if (elapsed >= game.nextSpawn) {
+      const bad = Math.random() < 0.25;
+      const el = document.createElement('div');
+      el.className = 'item';
+      el.textContent = bad ? '💣' : '🍎';
+      arena.appendChild(el);
+      game.items.push({ el: el, x: 20 + Math.random() * (W - 40), y: -30, bad: bad, speed: 120 + Math.random() * 100 + elapsed * 3 });
+      game.nextSpawn = elapsed + 0.6;
+    }
+
+    // move + catch
+    for (let i = game.items.length - 1; i >= 0; i--) {
+      const it = game.items[i];
+      it.y += it.speed * dt;
+      it.el.style.transform = 'translate(' + (it.x - 15) + 'px,' + it.y + 'px)';
+      const caught = it.y > H - 56 && it.y < H - 10 && Math.abs(it.x - game.x) < 34;
+      if (caught) {
+        game.score = Math.max(0, game.score + (it.bad ? -2 : 1));
+        document.getElementById('score').textContent = game.score;
+        it.el.remove(); game.items.splice(i, 1);
+      } else if (it.y > H) {
+        it.el.remove(); game.items.splice(i, 1);
+      }
+    }
+    document.getElementById('basket').style.left = game.x + 'px';
+
+    if (elapsed >= GAME_SECONDS) { endGame(); return; }
+    requestAnimationFrame(gameLoop);
+  }
+
+  function endGame() {
+    const earned = game.score;
+    game.items.forEach(function (it) { it.el.remove(); });
+    game = null;
+    pet.coins += earned;
+    pet.stats.games++;
+    pet.stats.earned += earned;
+    const msgs = progress(XP.gameFinish + earned * XP.perGamePoint);
+    save();
+    draw();
+    document.getElementById('game').style.display = 'none';
+    document.getElementById('catchBtn').disabled = false;
+    say(['Game over! You earned ' + earned + ' coins.'].concat(msgs).join(' '));
+  }
+
+  // ---- Start ----
+  load();
+  catchUp();
+  save();
+  draw();
+  setInterval(function () { apply(RULES.tick); save(); draw(); }, TICK_SECONDS * 1000);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) { catchUp(); save(); draw(); }
+  });
+</script>
+</body>
+</html>
